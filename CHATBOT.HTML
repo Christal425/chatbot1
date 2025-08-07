@@ -1,0 +1,223 @@
+<!DOCTYPE html>
+<html lang="es" style="height: 100%;">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Chatbot</title>
+    <style>
+        /* Estilos limpios y aislados para el chatbot */
+        html, body {
+            height: 100%;
+            margin: 0;
+            padding: 0;
+            font-family: sans-serif;
+            box-sizing: border-box;
+        }
+        *, *:before, *:after {
+            box-sizing: inherit;
+        }
+        .chat-container {
+            display: flex;
+            flex-direction: column;
+            height: 100%;
+            width: 100%;
+            background-color: #ffffff;
+        }
+        .chat-header {
+            background-color: #2563eb;
+            color: #ffffff;
+            padding: 1rem;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            flex-shrink: 0;
+        }
+        .chat-header h3 {
+            margin: 0;
+            font-size: 1.125rem;
+            font-weight: 700;
+        }
+        .chat-body {
+            flex-grow: 1;
+            padding: 1rem;
+            overflow-y: auto;
+            background-color: #f9fafb;
+        }
+        .chat-footer {
+            padding: 1rem;
+            background-color: #ffffff;
+            border-top: 1px solid #e5e7eb;
+            flex-shrink: 0;
+        }
+        .input-wrapper {
+            display: flex;
+            align-items: center;
+            gap: 0.75rem;
+        }
+        .input-wrapper input {
+            flex-grow: 1;
+            border: 1px solid #d1d5db;
+            border-radius: 9999px;
+            padding: 0.75rem 1rem;
+            font-size: 1rem;
+            width: 100%;
+        }
+        .input-wrapper button {
+            background-color: #2563eb;
+            color: #ffffff;
+            width: 48px;
+            height: 48px;
+            border-radius: 50%;
+            border: none;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            flex-shrink: 0;
+            padding: 0;
+        }
+        .message-container {
+            display: flex;
+            margin-bottom: 1rem;
+        }
+        .message-container.user {
+            justify-content: flex-end;
+        }
+        .message-bubble {
+            padding: 0.75rem;
+            border-radius: 0.75rem;
+            max-width: 80%;
+            line-height: 1.5;
+        }
+        .message-bubble.bot {
+            background-color: #e5e7eb;
+            color: #1f2937;
+            border-bottom-left-radius: 0.25rem;
+        }
+        .message-bubble.user {
+            background-color: #2563eb;
+            color: #ffffff;
+            border-bottom-right-radius: 0.25rem;
+        }
+        .message-bubble p {
+            margin: 0;
+        }
+        .topic-btn {
+            background-color: #dbeafe;
+            color: #1e40af;
+            font-size: 0.875rem;
+            font-weight: 500;
+            padding: 0.25rem 0.75rem;
+            border-radius: 9999px;
+            border: none;
+            cursor: pointer;
+        }
+    </style>
+</head>
+<body>
+    <div class="chat-container">
+        <div class="chat-header">
+            <h3>Asistente Virtual</h3>
+        </div>
+        <div id="gemini-chat-body" class="chat-body">
+            <div class="message-container bot">
+                <div class="message-bubble bot">
+                    <p>¡Hola! 👋 Soy tu asistente. Para empezar, dime qué curso te interesa aprender hoy. Por ejemplo: <strong>física</strong>, <strong>matemáticas</strong> o <strong>historia</strong>.</p>
+                </div>
+            </div>
+        </div>
+        <div class="chat-footer">
+            <div class="input-wrapper">
+                <input type="text" id="gemini-user-input" placeholder="Escribe tu mensaje..." />
+                <button id="gemini-send-btn">
+                    <svg xmlns="http://www.w3.org/2000/svg" style="height: 1.5rem; width: 1.5rem;" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7" />
+                    </svg>
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const chatBody = document.getElementById('gemini-chat-body');
+        const userInput = document.getElementById('gemini-user-input');
+        const sendBtn = document.getElementById('gemini-send-btn');
+
+        const campusData = {
+            'fisica': {
+                pregunta: '¡Excelente elección! La física es fascinante. Tenemos los siguientes temas. ¿Cuál te gustaría ver?',
+                temas: { 'cinematica': { descripcion: 'Estudia el movimiento sin atender a las causas.', url: '#' }, 'dinamica': { descripcion: 'Se enfoca en las causas del movimiento.', url: '#' }, 'termodinamica': { descripcion: 'Explora la energía, calor y trabajo.', url: '#' } }
+            },
+            'matematicas': {
+                pregunta: '¡Matemáticas! Una herramienta fundamental. ¿Qué tema te interesa?',
+                temas: { 'algebra': { descripcion: 'Descubre los fundamentos del álgebra.', url: '#' }, 'calculo': { descripcion: 'Sumérgete en el cálculo diferencial e integral.', url: '#' } }
+            },
+            'historia': {
+                pregunta: 'Un viaje al pasado. ¿Qué período histórico quieres explorar?',
+                temas: { 'edad media': { descripcion: 'Explora los castillos y reinos de la Edad Media.', url: '#' }, 'renacimiento': { descripcion: 'El despertar de las artes y las ciencias.', url: '#' } }
+            }
+        };
+
+        let conversationState = { step: 'inicio', cursoActual: null };
+
+        const addMessage = (text, sender) => {
+            const msgContainer = document.createElement('div');
+            msgContainer.className = 'message-container ' + sender;
+            const msgBubble = document.createElement('div');
+            msgBubble.className = 'message-bubble ' + sender;
+            msgBubble.innerHTML = text;
+            msgContainer.appendChild(msgBubble);
+            chatBody.appendChild(msgContainer);
+            chatBody.scrollTop = chatBody.scrollHeight;
+        };
+
+        const handleBotResponse = (userMessage) => {
+            let botReply = '';
+            const lowerUserMessage = userMessage.toLowerCase().trim();
+            if (conversationState.step === 'inicio') {
+                const curso = campusData[lowerUserMessage];
+                if (curso) {
+                    conversationState.step = 'esperando_tema';
+                    conversationState.cursoActual = lowerUserMessage;
+                    botReply = `<p>${curso.pregunta}</p><div style="margin-top: 0.5rem; display: flex; flex-wrap: wrap; gap: 0.5rem;">`;
+                    Object.keys(curso.temas).forEach(tema => {
+                        botReply += `<button class="topic-btn">${tema}</button>`;
+                    });
+                    botReply += `</div>`;
+                } else {
+                    botReply = '<p>Lo siento, no he encontrado ese curso. Por favor, intenta con uno de los cursos disponibles.</p>';
+                }
+            } else if (conversationState.step === 'esperando_tema') {
+                const curso = campusData[conversationState.cursoActual];
+                const tema = curso.temas[lowerUserMessage];
+                if (tema) {
+                    botReply = `<p>${tema.descripcion} <a href="${tema.url}" target="_parent" style="color: #2563eb; font-weight: 700;">¡Ver ahora!</a></p><br/><p>¿Hay algo más en lo que pueda ayudarte?</p>`;
+                    conversationState.step = 'inicio';
+                    conversationState.cursoActual = null;
+                } else {
+                    botReply = `<p>No encontré el tema "<strong>${userMessage}</strong>". Por favor, elige uno de los temas que te mostré.</p>`;
+                }
+            }
+            setTimeout(() => addMessage(botReply, 'bot'), 500);
+        };
+        
+        const processUserMessage = () => {
+            const messageText = userInput.value.trim();
+            if (messageText === '') return;
+            addMessage(`<p>${messageText}</p>`, 'user');
+            userInput.value = '';
+            handleBotResponse(messageText);
+        };
+
+        sendBtn.addEventListener('click', processUserMessage);
+        userInput.addEventListener('keydown', (event) => { if (event.key === 'Enter') processUserMessage(); });
+        chatBody.addEventListener('click', (event) => {
+            if (event.target.classList.contains('topic-btn')) {
+                const topic = event.target.textContent;
+                addMessage(`<p>${topic}</p>`, 'user');
+                handleBotResponse(topic);
+            }
+        });
+    </script>
+</body>
+</html>
